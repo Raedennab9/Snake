@@ -28,7 +28,6 @@ ASSET_FILES = [
 ]
 
 
-@st.cache_data
 def game_html() -> str:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     for rel_path in ASSET_FILES:

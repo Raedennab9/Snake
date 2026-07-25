@@ -49,22 +49,69 @@ for (const key of ["background", "head", "body", "apple"]) {
   images[key].src = ASSETS[key];
 }
 
-// Audio is created on the first key press / click: browsers only allow
-// sound to start from a user gesture.
-let eatSound = null, gameOverSound = null, music = null;
-function initAudio() {
-  if (music) return;
-  eatSound = new Audio(ASSETS.eat);
-  eatSound.volume = 0.5;
-  gameOverSound = new Audio(ASSETS.gameOver);
-  music = new Audio(ASSETS.music);
-  music.volume = 0.3;
-  music.loop = true;
+// Sound goes through the Web Audio API rather than <audio> elements:
+// embedded pages (like Streamlit's sandboxed iframe) can block media
+// elements, but decoded-in-JS buffers played on an AudioContext work
+// everywhere. The context starts suspended and is resumed on the first
+// key press / click, which is the gesture browsers require for sound.
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const audioCtx = AudioCtx ? new AudioCtx() : null;
+const audioBuffers = {};
+let musicSource = null;
+
+function base64ToArrayBuffer(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
 }
-function playSafely(sound) {
-  if (!sound) return;
-  sound.currentTime = 0;
-  sound.play().catch(() => {});
+
+async function loadSound(name) {
+  const src = ASSETS[name];
+  try {
+    const data = src.startsWith("data:")
+      ? base64ToArrayBuffer(src.slice(src.indexOf(",") + 1))
+      : await (await fetch(src)).arrayBuffer();
+    audioBuffers[name] = await audioCtx.decodeAudioData(data);
+    // If the music finished decoding after a fast first start, join in.
+    if (name === "music" && state === "running") startMusic();
+  } catch (e) {
+    // Missing or undecodable sound: the game stays playable, just silent.
+  }
+}
+if (audioCtx) for (const name of ["eat", "gameOver", "music"]) loadSound(name);
+
+function unlockAudio() {
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+}
+
+function playSound(name, volume) {
+  if (!audioCtx || !audioBuffers[name]) return;
+  const source = audioCtx.createBufferSource();
+  source.buffer = audioBuffers[name];
+  const gain = audioCtx.createGain();
+  gain.gain.value = volume;
+  source.connect(gain).connect(audioCtx.destination);
+  source.start();
+}
+
+function startMusic() {
+  stopMusic();
+  if (!audioCtx || !audioBuffers.music) return;
+  musicSource = audioCtx.createBufferSource();
+  musicSource.buffer = audioBuffers.music;
+  musicSource.loop = true;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.3;
+  musicSource.connect(gain).connect(audioCtx.destination);
+  musicSource.start();
+}
+
+function stopMusic() {
+  if (musicSource) {
+    try { musicSource.stop(); } catch (e) {}
+    musicSource = null;
+  }
 }
 
 let snakeSegments, direction, directionQueue, foodPos, score;
@@ -88,7 +135,7 @@ function resetGame() {
   score = 0;
   foodPos = spawnFood();
   state = "running";
-  playSafely(music);
+  startMusic();
 }
 
 function step() {
@@ -118,14 +165,14 @@ function step() {
     .some((s) => s[0] === newHead[0] && s[1] === newHead[1]);
   if (hitWall || hitSelf) {
     state = "over";
-    if (music) music.pause();
-    playSafely(gameOverSound);
+    stopMusic();
+    playSound("gameOver", 1.0);
     return;
   }
 
   if (newHead[0] === foodPos[0] && newHead[1] === foodPos[1]) {
     score += 10;
-    playSafely(eatSound);
+    playSound("eat", 0.5);
     foodPos = spawnFood();
   } else {
     snakeSegments.pop();
@@ -194,7 +241,7 @@ function draw() {
 }
 
 function handleInput(key) {
-  initAudio();
+  unlockAudio();
   const dir = KEY_DIRECTIONS[key];
   if (state === "ready") {
     if (dir || key === " " || key === "Enter") {
