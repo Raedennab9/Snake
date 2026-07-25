@@ -15,11 +15,19 @@ A classic snake game with textured graphics, sound effects, and background music
 
 ## Play in the browser (GitHub Pages)
 
-One-time setup: in the repo go to **Settings → Pages**, set **Source** to *Deploy from a branch*, pick branch **main** and folder **/ (root)**, and save. A minute later the game is live at:
+Clicking `index.html` here on GitHub only shows its source — GitHub's file viewer never runs HTML. To actually play it, the file has to be served by GitHub Pages, which takes a one-time setup:
+
+1. Go to **Settings → Pages** in this repository.
+2. Under **Source**, choose *Deploy from a branch*.
+3. Pick branch **main** and folder **/ (root)**, then **Save**.
+
+A minute later the game is live at:
 
 ```
 https://raedennab9.github.io/Snake/
 ```
+
+(This switch can only be flipped by a repository admin in the web UI — GitHub does not let Actions workflows enable Pages on your behalf.)
 
 ## Run on Streamlit
 
