@@ -1,3 +1,4 @@
+import os
 import pygame
 import random
 import sys
@@ -5,6 +6,14 @@ import sys
 # --- Initialization ---
 pygame.init()
 pygame.mixer.init()
+
+# Assets live next to this script, so the game works no matter
+# which directory it is launched from (and the capital-A folder
+# name matters on case-sensitive filesystems like Linux/macOS).
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Assets')
+
+def asset(filename):
+    return os.path.join(ASSETS_DIR, filename)
 
 # --- Game Settings ---
 SCREEN_WIDTH = 800
@@ -22,21 +31,21 @@ GREEN = (0, 155, 0)
 # --- Asset Loading ---
 try:
     # Graphics
-    background_img = pygame.image.load('assets/background.png')
+    background_img = pygame.image.load(asset('background.png'))
     background_img = pygame.transform.scale(background_img, (SCREEN_WIDTH, SCREEN_HEIGHT))
-    head_img = pygame.transform.scale(pygame.image.load('assets/snake_head.png'), (GRID_SIZE, GRID_SIZE))
-    body_img = pygame.transform.scale(pygame.image.load('assets/snake_body.png'), (GRID_SIZE, GRID_SIZE))
-    apple_img = pygame.transform.scale(pygame.image.load('assets/apple.png'), (GRID_SIZE, GRID_SIZE))
+    head_img = pygame.transform.scale(pygame.image.load(asset('snake_head.png')), (GRID_SIZE, GRID_SIZE))
+    body_img = pygame.transform.scale(pygame.image.load(asset('snake_body.png')), (GRID_SIZE, GRID_SIZE))
+    apple_img = pygame.transform.scale(pygame.image.load(asset('apple.png')), (GRID_SIZE, GRID_SIZE))
 
     # Audio
-    eat_sound = pygame.mixer.Sound('assets/eat_sound.wav')
-    game_over_sound = pygame.mixer.Sound('assets/game_over_sound.wav')
-    pygame.mixer.music.load('assets/background_music.mp3')
+    eat_sound = pygame.mixer.Sound(asset('eat_sound.wav'))
+    game_over_sound = pygame.mixer.Sound(asset('game_over_sound.wav'))
+    pygame.mixer.music.load(asset('background_music.mp3'))
     pygame.mixer.music.set_volume(0.3)  # Set background music volume
     eat_sound.set_volume(0.5)
 
 except FileNotFoundError as e:
-    print(f"Error: Asset file not found. Make sure you have the 'assets' folder with all required files.")
+    print(f"Error: Asset file not found. Make sure the 'Assets' folder is next to snake2.py with all required files.")
     print(e)
     sys.exit()
 
@@ -78,16 +87,26 @@ def draw_text(text, font, color, surface, x, y, is_center=True):
     surface.blit(text_obj, text_rect)
 
 
+OPPOSITE_DIRECTIONS = {'UP': 'DOWN', 'DOWN': 'UP', 'LEFT': 'RIGHT', 'RIGHT': 'LEFT'}
+ARROW_KEYS = {
+    pygame.K_UP: 'UP',
+    pygame.K_DOWN: 'DOWN',
+    pygame.K_LEFT: 'LEFT',
+    pygame.K_RIGHT: 'RIGHT',
+}
+
+
 # --- Game State Variables ---
 def reset_game():
     """Resets the game to its initial state."""
-    global snake_segments, direction, score, food_pos, game_over
-    
+    global snake_segments, direction, direction_queue, score, food_pos, game_over
+
     # Initial snake position and direction
     start_x = GRID_WIDTH // 2
     start_y = GRID_HEIGHT // 2
     snake_segments = [(start_x, start_y), (start_x - 1, start_y), (start_x - 2, start_y)]
     direction = 'RIGHT'
+    direction_queue = []
     
     # Initial score and food
     score = 0
@@ -101,7 +120,7 @@ def reset_game():
 # --- Game Loop ---
 def game_loop():
     """The main loop of the game."""
-    global direction, game_over, food_pos, score, snake_segments
+    global direction, direction_queue, game_over, food_pos, score, snake_segments
     
     running = True
     reset_game()
@@ -130,17 +149,22 @@ def game_loop():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_UP and direction != 'DOWN':
-                    direction = 'UP'
-                elif event.key == pygame.K_DOWN and direction != 'UP':
-                    direction = 'DOWN'
-                elif event.key == pygame.K_LEFT and direction != 'RIGHT':
-                    direction = 'LEFT'
-                elif event.key == pygame.K_RIGHT and direction != 'LEFT':
-                    direction = 'RIGHT'
+            if event.type == pygame.KEYDOWN and event.key in ARROW_KEYS:
+                # Queue turns instead of applying them immediately: two quick
+                # presses within one frame could otherwise reverse the snake
+                # into its own neck (e.g. UP then LEFT while moving RIGHT).
+                if len(direction_queue) < 3:
+                    direction_queue.append(ARROW_KEYS[event.key])
 
         # --- Snake Movement ---
+        # Apply at most one queued turn per movement step, skipping turns
+        # that would reverse the snake or repeat its current direction.
+        while direction_queue:
+            new_direction = direction_queue.pop(0)
+            if new_direction not in (direction, OPPOSITE_DIRECTIONS[direction]):
+                direction = new_direction
+                break
+
         head_x, head_y = snake_segments[0]
         if direction == 'UP':
             new_head = (head_x, head_y - 1)
