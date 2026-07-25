@@ -1,1 +1,2 @@
-pygame
+pygame     # desktop game (snake/snake2.py)
+streamlit  # web app (streamlit_app.py)
