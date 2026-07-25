@@ -43,17 +43,23 @@ On [Streamlit Community Cloud](https://share.streamlit.io): click **New app**, c
 ## Run the desktop version
 
 ```bash
-pip install -r requirements.txt
+pip install -r snake/requirements.txt
 python snake/snake2.py
 ```
+
+The desktop game's pygame dependency is listed separately from the root
+`requirements.txt` on purpose: Streamlit Community Cloud installs the root
+file, and pygame does not install on its servers (nor is it needed there).
 
 ## Project layout
 
 ```
-index.html         # browser version of the game (used by GitHub Pages and Streamlit)
-streamlit_app.py   # Streamlit app that embeds the browser version
+index.html           # browser version of the game (used by GitHub Pages and Streamlit)
+streamlit_app.py     # Streamlit app that embeds the browser version
+requirements.txt     # deps for the Streamlit app (this is what Streamlit Cloud installs)
 snake/
-├── snake2.py      # desktop (pygame) version
-├── Assets/        # images, sounds, and music shared by all versions
-└── extra_assets/  # spare art (sprite pack, parallax forest background)
+├── snake2.py        # desktop (pygame) version
+├── requirements.txt # deps for the desktop version
+├── Assets/          # images, sounds, and music shared by all versions
+└── extra_assets/    # spare art (sprite pack, parallax forest background)
 ```
